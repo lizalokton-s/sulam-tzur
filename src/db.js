@@ -18,6 +18,8 @@ function freshLocal() {
     settings: structuredClone(DEFAULT_SETTINGS),
     orders: [],
     nextOrderId: 1,
+    pushSubscriptions: [],
+    vapidKeys: null,
   };
 }
 
@@ -26,6 +28,9 @@ function loadLocal() {
   try {
     local = JSON.parse(fs.readFileSync(LOCAL_FILE, 'utf8'));
     if (!Array.isArray(local.menu) || !Array.isArray(local.orders)) throw new Error('bad shape');
+    // קבצים ישנים, לפני ההתראות: משלימים שדות חסרים.
+    if (!Array.isArray(local.pushSubscriptions)) local.pushSubscriptions = [];
+    if (!('vapidKeys' in local)) local.vapidKeys = null;
   } catch {
     local = freshLocal();
     saveLocal();
@@ -56,6 +61,11 @@ async function init() {
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, data JSONB NOT NULL);
     CREATE TABLE IF NOT EXISTS orders (
       id SERIAL PRIMARY KEY,
+      data JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT PRIMARY KEY,
       data JSONB NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
@@ -165,6 +175,59 @@ async function listOrders() {
   return rows.map((r) => r.data);
 }
 
+// ---------- התראות Push ----------
+// מנוי = { endpoint, keys: { p256dh, auth }, createdAt }
+async function listPushSubscriptions() {
+  if (!usePostgres) return structuredClone(loadLocal().pushSubscriptions);
+  const { rows } = await pool.query('SELECT data FROM push_subscriptions ORDER BY created_at ASC');
+  return rows.map((r) => r.data);
+}
+
+async function savePushSubscription(subscription) {
+  if (!usePostgres) {
+    const db = loadLocal();
+    const idx = db.pushSubscriptions.findIndex((s) => s.endpoint === subscription.endpoint);
+    if (idx === -1) db.pushSubscriptions.push(structuredClone(subscription));
+    else db.pushSubscriptions[idx] = structuredClone(subscription);
+    saveLocal();
+    return;
+  }
+  await pool.query(
+    'INSERT INTO push_subscriptions (endpoint, data) VALUES ($1, $2) ON CONFLICT (endpoint) DO UPDATE SET data = EXCLUDED.data',
+    [subscription.endpoint, subscription]
+  );
+}
+
+async function deletePushSubscription(endpoint) {
+  if (!usePostgres) {
+    const db = loadLocal();
+    db.pushSubscriptions = db.pushSubscriptions.filter((s) => s.endpoint !== endpoint);
+    saveLocal();
+    return;
+  }
+  await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+}
+
+// מפתחות VAPID נשמרים במסד (מפתח 'vapid' בטבלת settings) כדי שיישארו
+// יציבים בין פריסות — החלפת מפתח מבטלת את כל המנויים הקיימים.
+async function getVapidKeys() {
+  if (!usePostgres) return structuredClone(loadLocal().vapidKeys);
+  const { rows } = await pool.query('SELECT data FROM settings WHERE key = $1', ['vapid']);
+  return rows[0] ? rows[0].data : null;
+}
+
+async function saveVapidKeys(keys) {
+  if (!usePostgres) {
+    loadLocal().vapidKeys = structuredClone(keys);
+    saveLocal();
+    return;
+  }
+  await pool.query(
+    'INSERT INTO settings (key, data) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data',
+    ['vapid', keys]
+  );
+}
+
 module.exports = {
   init,
   getMenu,
@@ -175,5 +238,10 @@ module.exports = {
   getOrder,
   updateOrder,
   listOrders,
+  listPushSubscriptions,
+  savePushSubscription,
+  deletePushSubscription,
+  getVapidKeys,
+  saveVapidKeys,
   usePostgres,
 };
