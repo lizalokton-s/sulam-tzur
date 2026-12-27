@@ -1,0 +1,30 @@
+# פריסה ב־Render כ־Blueprint: שירות אתר + מסד נתונים PostgreSQL.
+# ב־Render: New → Blueprint → בוחרים את המאגר ב־GitHub, והקובץ הזה עושה את השאר.
+services:
+  - type: web
+    name: sulam-tzur
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sulam-tzur-db
+          property: connectionString
+      # Render יבקש למלא את הסיסמה בזמן הפריסה — זו הסיסמה למסך הניהול (/admin).
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+
+databases:
+  - name: sulam-tzur-db
+    plan: free
+    region: frankfurt
+    databaseName: sulam_tzur
+    user: sulam_tzur
