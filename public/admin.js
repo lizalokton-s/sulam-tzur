@@ -386,4 +386,113 @@ $('save-menu').addEventListener('click', async () => {
   }
 });
 
+// ---- התראות Push לטלפון (גם כשהאתר סגור) ----
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function isIosNotInstalled() {
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone =
+    window.navigator.standalone === true ||
+    window.matchMedia('(display-mode: standalone)').matches;
+  return isIos && !standalone;
+}
+
+function setPushStatus(text) {
+  $('push-status').textContent = text;
+}
+
+async function refreshPushStatus() {
+  if (!pushSupported()) {
+    setPushStatus(
+      isIosNotInstalled()
+        ? 'באייפון צריך קודם להוסיף למסך הבית ולפתוח מהאייקון.'
+        : 'הדפדפן הזה לא תומך בהתראות לטלפון.'
+    );
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    setPushStatus('ההתראות חסומות בהגדרות הדפדפן/הטלפון. צריך לאפשר אותן שם.');
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    if (subscription && Notification.permission === 'granted') {
+      setPushStatus('התראות לטלפון פעילות במכשיר הזה ✓');
+      $('enable-push').textContent = '📱 התראות לטלפון פעילות';
+    } else {
+      setPushStatus('עדיין לא הופעלו התראות לטלפון במכשיר הזה.');
+    }
+  } catch {
+    setPushStatus('');
+  }
+}
+
+$('enable-push').addEventListener('click', async () => {
+  if (!pushSupported()) {
+    setPushStatus(
+      isIosNotInstalled()
+        ? 'באייפון: שיתוף ← «הוסף למסך הבית», לפתוח מהאייקון, ואז ללחוץ כאן שוב.'
+        : 'הדפדפן הזה לא תומך בהתראות לטלפון.'
+    );
+    return;
+  }
+  try {
+    setPushStatus('מפעילים…');
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      setPushStatus('לא אושרו התראות. אפשר לאשר בהגדרות הדפדפן/הטלפון ולנסות שוב.');
+      return;
+    }
+    const registration = await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const { publicKey } = await api('/api/admin/push/public-key');
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey),
+      });
+    }
+    const saved = await api('/api/admin/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription: subscription.toJSON() }),
+    });
+    alertsArmed = true;
+    ensureAudio();
+    updateAlertsUi();
+    setPushStatus(`התראות לטלפון פעילות ✓ (מכשירים רשומים: ${saved.subscriptions})`);
+    $('enable-push').textContent = '📱 התראות לטלפון פעילות';
+  } catch (err) {
+    setPushStatus('ההפעלה נכשלה: ' + err.message);
+  }
+});
+
+$('test-push').addEventListener('click', async () => {
+  try {
+    setPushStatus('שולחים התראת בדיקה…');
+    const result = await api('/api/admin/push/test', { method: 'POST', body: '{}' });
+    if (result.total === 0) {
+      setPushStatus('אין עדיין מכשירים רשומים. לחצי קודם «הפעלת התראות לטלפון».');
+    } else if (result.sent > 0) {
+      setPushStatus(`נשלחה התראת בדיקה ל־${result.sent} מכשירים ✓`);
+    } else {
+      setPushStatus('השליחה נכשלה. נסי להפעיל את ההתראות מחדש במכשיר.');
+    }
+  } catch (err) {
+    setPushStatus('השליחה נכשלה: ' + err.message);
+  }
+});
+
+refreshPushStatus();
+
 checkLogin();

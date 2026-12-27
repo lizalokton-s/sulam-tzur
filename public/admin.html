@@ -6,6 +6,10 @@
   <title>ניהול — סולם צור</title>
   <meta name="theme-color" content="#e07b2a">
   <link rel="icon" href="/icons/icon-192.png">
+  <link rel="manifest" href="/manifest-admin.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ניהול סולם צור">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -36,6 +40,12 @@
           <button id="toggle-sound" class="ghost">🔊 צליל פעיל</button>
           <span class="small" id="alerts-status"></span>
           <p class="small alerts-help">כשתיכנס הזמנה חדשה יישמע צליל ותופיע התראה. ההתראה עובדת כשהלשונית הזו פתוחה בדפדפן, אז כדאי להשאיר אותה פתוחה בשעות הפעילות.</p>
+        </div>
+        <div class="alerts-bar push-bar">
+          <button id="enable-push" class="primary">📱 הפעלת התראות לטלפון</button>
+          <button id="test-push" class="ghost">שליחת התראת בדיקה</button>
+          <span class="small" id="push-status"></span>
+          <p class="small alerts-help">התראות לטלפון מגיעות גם כשהאתר סגור. באייפון: קודם מוסיפים את האתר למסך הבית (כפתור שיתוף ← «הוסף למסך הבית»), פותחים אותו מהאייקון, מתחברים לניהול ולוחצים «הפעלת התראות לטלפון». באנדרואיד ובמחשב אפשר להפעיל ישר מהדפדפן.</p>
         </div>
         <div class="toolbar">
           <b id="orders-title">הזמנות היום</b>

@@ -1,6 +1,6 @@
 // Service worker בסיסי: שומר את מעטפת האתר כדי שהוספה למסך הבית תעבוד מהר.
 // קריאות API תמיד הולכות לרשת — הזמנות וסטטוסים חייבים להיות עדכניים.
-const CACHE = 'sulam-tzur-v1';
+const CACHE = 'sulam-tzur-v2';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -28,5 +28,43 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() => caches.match(event.request))
+  );
+});
+
+// התראות Push מהשרת — מגיעות גם כשהאתר סגור.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'סולם צור';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: data.tag || 'sulam-tzur',
+      data: { url: data.url || '/admin' },
+      dir: 'rtl',
+      lang: 'he',
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/admin';
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        const clientUrl = new URL(client.url);
+        if (clientUrl.pathname.startsWith('/admin') && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      return clients.openWindow(url);
+    })
   );
 });
