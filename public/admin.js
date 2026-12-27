@@ -16,6 +16,133 @@ const $ = (id) => document.getElementById(id);
 const shekel = (n) => `${n} ₪`;
 let currentMenu = [];
 
+// ---- התראות על הזמנות חדשות ----
+const BASE_TITLE = document.title;
+let knownOrderIds = null; // null עד הטעינה הראשונה, כדי לא להתריע על הזמנות קיימות
+let unseenCount = 0;
+let alertsArmed = false; // הופעל בכפתור (אינטראקציית משתמשת, נדרש לצליל)
+let audioCtx = null;
+let soundOn = localStorage.getItem('sulam-admin-sound') !== 'off';
+
+function updateAlertsUi() {
+  $('toggle-sound').textContent = soundOn ? '🔊 צליל פעיל' : '🔇 צליל מושתק';
+  const status = $('alerts-status');
+  if (!('Notification' in window)) {
+    status.textContent = alertsArmed ? 'הצליל פעיל. הדפדפן הזה לא תומך בהתראות.' : '';
+  } else if (Notification.permission === 'granted') {
+    status.textContent = alertsArmed ? 'ההתראות פעילות ✓' : 'אישרת התראות, לחצי «הפעלת התראות» כדי להפעיל גם את הצליל.';
+  } else if (Notification.permission === 'denied') {
+    status.textContent = 'ההתראות חסומות בדפדפן. הצליל והבאנר עדיין יעבדו אחרי הפעלה.';
+  } else {
+    status.textContent = alertsArmed ? 'הצליל פעיל ✓' : '';
+  }
+  $('enable-alerts').textContent = alertsArmed ? '🔔 ההתראות פעילות' : '🔔 הפעלת התראות';
+}
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playAlertSound() {
+  if (!soundOn) return;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  // שני צפצופים ברורים, בלי קובץ חיצוני.
+  [0, 0.35].forEach((offset) => {
+    [[880, 0], [1174.66, 0.16]].forEach(([freq, delay]) => {
+      const start = ctx.currentTime + offset + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.5, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    });
+  });
+}
+
+function showToast(order) {
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  const head = document.createElement('div');
+  head.textContent = `🔔 הזמנה חדשה #${order.id} — ${order.name}`;
+  const sub = document.createElement('div');
+  sub.className = 'toast-sub';
+  sub.textContent = `איסוף ${order.pickupTime} · ${shekel(order.total)} · כיתה ${order.className}`;
+  toast.append(head, sub);
+  toast.addEventListener('click', () => { toast.remove(); clearUnseen(); });
+  $('toasts').appendChild(toast);
+  setTimeout(() => toast.remove(), 20000);
+}
+
+function clearUnseen() {
+  unseenCount = 0;
+  document.title = BASE_TITLE;
+}
+
+function notifyNewOrders(newOrders) {
+  unseenCount += newOrders.length;
+  document.title = `(${unseenCount}) 🔔 הזמנה חדשה — סולם צור`;
+  playAlertSound();
+  for (const order of newOrders.slice(0, 3)) {
+    showToast(order);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(`הזמנה חדשה #${order.id} — ${order.name}`, {
+        body: `איסוף ${order.pickupTime} · ${shekel(order.total)} · כיתה ${order.className}`,
+        icon: '/icons/icon-192.png',
+        tag: `order-${order.id}`,
+      });
+      n.onclick = () => { window.focus(); clearUnseen(); n.close(); };
+    }
+  }
+  if (newOrders.length > 3) {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = `🔔 ועוד ${newOrders.length - 3} הזמנות חדשות`;
+    toast.addEventListener('click', () => { toast.remove(); clearUnseen(); });
+    $('toasts').appendChild(toast);
+    setTimeout(() => toast.remove(), 20000);
+  }
+}
+
+function detectNewOrders(orders) {
+  if (knownOrderIds === null) {
+    knownOrderIds = new Set(orders.map((o) => o.id));
+    return;
+  }
+  const fresh = orders.filter((o) => !knownOrderIds.has(o.id) && o.status === 'new');
+  for (const o of orders) knownOrderIds.add(o.id);
+  if (fresh.length) notifyNewOrders(fresh);
+}
+
+$('enable-alerts').addEventListener('click', async () => {
+  alertsArmed = true;
+  ensureAudio();
+  if ('Notification' in window && Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch { /* ממשיכים עם צליל ובאנר */ }
+  }
+  playAlertSound(); // צליל בדיקה, כדי שתדעי שזה עובד
+  updateAlertsUi();
+});
+$('toggle-sound').addEventListener('click', () => {
+  soundOn = !soundOn;
+  localStorage.setItem('sulam-admin-sound', soundOn ? 'on' : 'off');
+  if (soundOn && alertsArmed) playAlertSound();
+  updateAlertsUi();
+});
+window.addEventListener('focus', clearUnseen);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) clearUnseen(); });
+updateAlertsUi();
+
 async function api(path, options = {}) {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
@@ -63,15 +190,21 @@ function showPanel() {
   loadMenuAndSettings();
 }
 
+let loadingOrders = false;
 async function loadOrders() {
+  if (loadingOrders) return;
+  loadingOrders = true;
   try {
     const { orders, date } = await api('/api/admin/orders');
+    detectNewOrders(orders);
     $('orders-title').textContent = `הזמנות היום (${date}) — ${orders.length}`;
     $('updated-at').textContent = 'עודכן ' + new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
     renderPrepSummary(orders);
     renderOrders(orders);
   } catch (e) {
     if (e.message.includes('להתחבר')) checkLogin();
+  } finally {
+    loadingOrders = false;
   }
 }
 
@@ -222,9 +355,10 @@ $('logout').addEventListener('click', async () => {
   location.reload();
 });
 $('refresh').addEventListener('click', loadOrders);
+// בדיקת הזמנות חדשות כל 10 שניות, גם כשנמצאים בלשונית התפריט.
 setInterval(() => {
-  if (!$('panel').classList.contains('hidden') && !$('view-orders').classList.contains('hidden')) loadOrders();
-}, 30000);
+  if (!$('panel').classList.contains('hidden')) loadOrders();
+}, 10000);
 
 $('tab-orders').addEventListener('click', () => switchTab('orders'));
 $('tab-menu').addEventListener('click', () => switchTab('menu'));
