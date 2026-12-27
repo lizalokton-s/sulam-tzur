@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const db = require('./src/db');
+const push = require('./src/push');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -168,6 +169,8 @@ app.post('/api/orders', async (req, res) => {
       status: 'new',
       createdAt: new Date().toISOString(),
     });
+    // התראת Push לטלפון של Elizabeth — לא מחכים לה ולא מפילים הזמנה בגללה.
+    push.notifyNewOrder(order);
     res.status(201).json({ ...publicOrder(order), code: order.code });
   } catch (err) {
     console.error(err);
@@ -292,10 +295,63 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   res.json({ ok: true, settings });
 });
 
+// ---------- התראות Push לניהול ----------
+app.get('/api/admin/push/public-key', requireAdmin, async (req, res) => {
+  try {
+    res.json({ publicKey: await push.getPublicKey() });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'לא הצלחנו להכין את ההתראות בשרת' });
+  }
+});
+
+app.post('/api/admin/push/subscribe', requireAdmin, async (req, res) => {
+  const sub = req.body && req.body.subscription ? req.body.subscription : req.body;
+  const endpoint = cleanText(sub && sub.endpoint, 1000);
+  const p256dh = cleanText(sub && sub.keys && sub.keys.p256dh, 300);
+  const auth = cleanText(sub && sub.keys && sub.keys.auth, 100);
+  let validEndpoint = false;
+  try {
+    validEndpoint = new URL(endpoint).protocol === 'https:';
+  } catch {
+    validEndpoint = false;
+  }
+  if (!validEndpoint || !p256dh || !auth) {
+    return res.status(400).json({ error: 'מנוי התראות לא תקין' });
+  }
+  await db.savePushSubscription({
+    endpoint,
+    keys: { p256dh, auth },
+    createdAt: new Date().toISOString(),
+  });
+  const all = await db.listPushSubscriptions();
+  res.status(201).json({ ok: true, subscriptions: all.length });
+});
+
+app.delete('/api/admin/push/subscribe', requireAdmin, async (req, res) => {
+  const endpoint = cleanText(req.body && req.body.endpoint, 1000);
+  if (!endpoint) return res.status(400).json({ error: 'חסר מנוי לביטול' });
+  await db.deletePushSubscription(endpoint);
+  const all = await db.listPushSubscriptions();
+  res.json({ ok: true, subscriptions: all.length });
+});
+
+app.post('/api/admin/push/test', requireAdmin, async (req, res) => {
+  const result = await push.sendPushToAll({
+    title: 'התראת בדיקה — סולם צור',
+    body: 'אם ראית את זה, ההתראות לטלפון עובדות ✓',
+    url: '/admin',
+    tag: 'push-test',
+  });
+  res.json({ ok: true, ...result });
+});
+
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 db.init()
-  .then(({ engine }) => {
+  .then(async ({ engine }) => {
+    // מכינים מפתחות VAPID מראש; כשל כאן לא עוצר את האתר.
+    await push.initPush().catch((err) => console.error('אתחול Push נכשל:', err));
     app.listen(PORT, () => {
       console.log(`סולם צור רץ על פורט ${PORT} (נתונים: ${engine})`);
       if (!ADMIN_PASSWORD) console.warn('אזהרה: ADMIN_PASSWORD לא הוגדר — מסך הניהול חסום עד שיוגדר.');
