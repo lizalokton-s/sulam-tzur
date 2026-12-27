@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ניהול — סולם צור</title>
+  <meta name="theme-color" content="#e07b2a">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>🥐 ניהול סולם צור</h1>
+    <p>הזמנות היום, הכנות ותפריט</p>
+  </header>
+
+  <main class="wide">
+    <section id="login" class="sheet hidden" style="max-width:420px;margin:24px auto">
+      <h2 style="margin-top:0">כניסה לניהול</h2>
+      <label>סיסמה
+        <input id="password" type="password" autocomplete="current-password">
+      </label>
+      <div id="login-error" class="error hidden"></div>
+      <button id="login-btn" class="primary" style="width:100%;padding:14px;margin-top:16px">כניסה</button>
+    </section>
+
+    <section id="panel" class="hidden">
+      <div class="tabs">
+        <button id="tab-orders" class="active">הזמנות היום</button>
+        <button id="tab-menu">תפריט והגדרות</button>
+      </div>
+
+      <div id="view-orders">
+        <div class="toolbar">
+          <b id="orders-title">הזמנות היום</b>
+          <span class="spacer"></span>
+          <span class="small" id="updated-at"></span>
+          <button id="refresh" class="ghost">↻ רענון</button>
+          <button id="logout" class="ghost">יציאה</button>
+        </div>
+        <h2 class="category">סיכום הכנות (הזמנות פעילות)</h2>
+        <div id="prep-summary"></div>
+        <h2 class="category">כל ההזמנות</h2>
+        <div id="orders"></div>
+      </div>
+
+      <div id="view-menu" class="hidden">
+        <div class="sheet" style="margin-top:0">
+          <h2 style="margin-top:0">פתיחה / סגירה להזמנות</h2>
+          <label style="display:flex;align-items:center;gap:8px">
+            <input type="checkbox" id="set-open" style="width:auto;transform:scale(1.4)">
+            הקפיטריה פתוחה להזמנות
+          </label>
+          <label>הודעה כשהקפיטריה סגורה
+            <input id="set-closed-msg">
+          </label>
+          <button id="save-settings" class="primary" style="margin-top:14px">שמירת הגדרות</button>
+        </div>
+
+        <h2 class="category">עריכת תפריט ומחירים</h2>
+        <p class="small">אפשר לשנות מחיר וזמינות. בכריך המחירים הם לפי סוג הלחם.</p>
+        <div id="menu-edit"></div>
+        <button id="save-menu" class="primary" style="padding:14px 28px">שמירת תפריט</button>
+        <span id="menu-saved" class="small"></span>
+      </div>
+    </section>
+  </main>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

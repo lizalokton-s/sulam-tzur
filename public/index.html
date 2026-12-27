@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>סולם צור — הזמנה מראש לאיסוף</title>
+  <meta name="description" content="מזמינים מראש בקפיטריה סולם צור ובאים לאסוף בלי תור. תשלום באיסוף.">
+  <meta name="theme-color" content="#e07b2a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="סולם צור">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>🥐 סולם צור</h1>
+    <p>מזמינים מראש, באים לאסוף בלי תור. תשלום באיסוף.</p>
+    <span class="status-pill" id="open-status">טוען…</span>
+  </header>
+
+  <main>
+    <div id="closed-notice" class="notice hidden"></div>
+    <div id="menu"></div>
+
+    <section id="checkout" class="sheet hidden">
+      <h2 style="margin-top:0">ההזמנה שלי</h2>
+      <div id="cart-lines"></div>
+      <div class="line big-total"><span>סך הכול לתשלום באיסוף</span><span id="cart-total">0 ₪</span></div>
+
+      <label>שם מלא
+        <input id="f-name" autocomplete="name" placeholder="למשל: נועה כהן">
+      </label>
+      <label>כיתה
+        <input id="f-class" placeholder="למשל: י׳2">
+      </label>
+      <label>טלפון (לא חובה)
+        <input id="f-phone" type="tel" autocomplete="tel" placeholder="050-0000000">
+      </label>
+      <label>שעת איסוף
+        <select id="f-time"></select>
+      </label>
+      <label>הערות (לא חובה)
+        <textarea id="f-notes" rows="2" placeholder="למשל: בלי חריף"></textarea>
+      </label>
+
+      <div id="form-error" class="error hidden"></div>
+      <button id="submit-order" class="primary" style="width:100%;padding:15px;font-size:18px;margin-top:16px">
+        שליחת הזמנה
+      </button>
+      <p class="small" style="text-align:center">התשלום מתבצע בקפיטריה בזמן האיסוף.</p>
+    </section>
+
+    <section id="confirmation" class="hidden"></section>
+
+    <section id="my-orders"></section>
+  </main>
+
+  <div class="cart-bar hidden" id="cart-bar">
+    <div class="total" id="cart-bar-total">0 ₪</div>
+    <button class="primary" id="go-checkout">לסיום הזמנה</button>
+  </div>
+
+  <footer>קפיטריה סולם צור · הזמנה מראש לאיסוף</footer>
+  <script src="/app.js"></script>
+</body>
+</html>
