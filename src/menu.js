@@ -4,6 +4,8 @@ const DEFAULT_MENU = [
   // שתייה
   { id: 'sweet-drink', name: 'שתייה מתוקה', description: '', category: 'שתייה', price: 10, available: true, options: [] },
   { id: 'water', name: 'מים', description: '', category: 'שתייה', price: 6, available: true, options: [] },
+  { id: 'slush-small', name: 'כוס ברד קטן', description: '', category: 'שתייה', price: 5, available: true, options: [] },
+  { id: 'slush-large', name: 'כוס ברד גדול', description: '', category: 'שתייה', price: 10, available: true, options: [] },
 
   // כריכים
   {

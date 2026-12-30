@@ -23,6 +23,25 @@ function freshLocal() {
   };
 }
 
+function sortMenu(menu) {
+  const order = new Map(DEFAULT_MENU.map((item, i) => [item.id, i]));
+  return menu.sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+}
+
+// מוסיף פריטים חדשים מ־DEFAULT_MENU בלי לדרוס מחירים וזמינות שכבר נערכו.
+function mergeMissingDefaultItems(menu) {
+  const ids = new Set(menu.map((item) => item.id));
+  let changed = false;
+  for (const item of DEFAULT_MENU) {
+    if (!ids.has(item.id)) {
+      menu.push(structuredClone(item));
+      changed = true;
+    }
+  }
+  if (changed) sortMenu(menu);
+  return changed;
+}
+
 function loadLocal() {
   if (local) return local;
   try {
@@ -35,6 +54,7 @@ function loadLocal() {
     local = freshLocal();
     saveLocal();
   }
+  if (mergeMissingDefaultItems(local.menu)) saveLocal();
   return local;
 }
 
@@ -70,11 +90,12 @@ async function init() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
-  const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM menu_items');
-  if (rows[0].n === 0) {
-    for (const item of DEFAULT_MENU) {
-      await pool.query('INSERT INTO menu_items (id, data) VALUES ($1, $2)', [item.id, item]);
-    }
+  // פריטים חדשים בקוד נכנסים גם למסד קיים; פריטים שכבר נערכו לא נדרסים.
+  for (const item of DEFAULT_MENU) {
+    await pool.query(
+      'INSERT INTO menu_items (id, data) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
+      [item.id, item]
+    );
   }
   await pool.query(
     'INSERT INTO settings (key, data) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
@@ -84,12 +105,9 @@ async function init() {
 }
 
 async function getMenu() {
-  if (!usePostgres) return structuredClone(loadLocal().menu);
+  if (!usePostgres) return structuredClone(sortMenu(loadLocal().menu));
   const { rows } = await pool.query('SELECT data FROM menu_items');
-  const order = new Map(DEFAULT_MENU.map((item, i) => [item.id, i]));
-  return rows
-    .map((r) => r.data)
-    .sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+  return sortMenu(rows.map((r) => r.data));
 }
 
 async function saveMenu(menu) {
